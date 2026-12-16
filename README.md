@@ -1,95 +1,68 @@
-## DATASET COLLECTION
+# Custom object detection with YOLOv5
 
-# Open Images dataset
+YOLOv5s trained from scratch to find eight kinds of object in photos from Google's Open Images dataset: apple, ball, bird, bus, cat, dog, elephant and person.
 
-Open Images is a dataset of ~9 million URLs to images that have been annotated with labels spanning over 6000 categories.
+## Results
 
-The annotations are licensed by Google Inc. under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) license. The contents of this repository are released under an [Apache 2](LICENSE) license.
+| Data | Images | Precision | Recall | mAP@0.5 | mAP@0.5:0.95 |
+|---|---|---|---|---|---|
+| Validation | 537 | 0.79 | 0.73 | **0.78** | 0.50 |
+| Separate test set | 112 | 0.45 | 0.38 | **0.39** | 0.20 |
 
-The images are listed as having a [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) license. **Note:** while we tried to identify images that are licensed under a Creative Commons Attribution license, we make no representations or warranties regarding the license status of each image and you should verify the license for each image yourself.
+The model does much worse on the separate test set. By class:
 
-# Link to dataset
-- **New** [Open Images Dataset](https://storage.googleapis.com/openimages/web/index.html) is released.
+| Class | mAP@0.5 on the test set |
+|---|---|
+| Bus | 0.72 |
+| Dog | 0.64 |
+| Bird | 0.59 |
+| Elephant | 0.40 |
+| Cat | 0.29 |
+| Apple | 0.26 |
+| Ball | 0.24 |
+| Person | 0.00 |
 
+It missed almost every person, which makes that class the first thing to investigate. Check the labels, then the variety of the training photos.
 
-# How to get certain classes in Open Images dataset -
+## Files
 
-Inside your virtual environment install Open Images Library
+| File | Purpose |
+|---|---|
+| `Custom_YOLOv5_OpenImages_Training.ipynb` | Training, in Google Colab |
+| `Custom_YOLOv5_OpenImages_Testing.ipynb` | Scoring on the separate test set |
+| `data.yaml`, `test_data.yaml` | Class names and image folders |
 
-```
+The images and trained weights are not included.
+
+## Run it
+
+**1. Download the images**
+
+```bash
 pip3 install oidv6
+oidv6 downloader en --dataset dataset --type_data all --classes Apple Ball Bird Bus Cat Dog Elephant Person --limit 1500 --multi_classes
 ```
 
-# After that run the following command - 
+**2. Convert the labels** to YOLOv5 format. The notebook uses an export from Roboflow.
 
-```
-oidv6 downloader en --dataset <link to dataset> --type_data <train/test/validation/all> --classes <write down the class name, include a space between each class> --limit <limit of images for each class> --multi_classes
-```
+**3. Train.** The notebook uses a fixed version of YOLOv5 and its own small config file, `custom_yolov5s.yaml`, which it creates:
 
-For example -
-
-oidv6 downloader en --dataset dataset_final2 --type_data all --classes Bus Dog Bird Ball Person Apple Cat Elephant --limit 1500 --multi_classes
-
-# After that we have to convert the images to .png format for better training
-
-python3 dataset/image_format.py 
-
-## MODEL TRAINING
-
-Installing the YOLOv5 Environment
-
-To start off with YOLOv5 we first clone the YOLOv5 repository and install dependencies. This will set up our programming environment to be ready to running object detection training and inference commands.
-
-```
-!git clone https://github.com/ultralytics/yolov5  # clone repo
-!pip install -U -r yolov5/requirements.txt  # install dependencies
-%cd /content/yolov5
-```
-
-Then, we can take a look at our training environment provided to us for free from Google Colab.
-```
-import torch
-from IPython.display import Image  # for displaying images
-from utils.google_utils import gdrive_download  # for downloading models/datasets
-print('torch %s %s' % (torch.__version__, torch.cuda.get_device_properties(0) if torch.cuda.is_available() else 'CPU'))
-```
-It is likely that you will receive a Tesla P100 GPU from Google Colab. Here is what I received:
-torch 1.5.0+cu101 _CudaDeviceProperties(name='Tesla P100-PCIE-16GB', major=6, minor=0, total_memory=16280MB, multi_processor_count=56)
-The GPU will allow us to accelerate training time. Colab is also nice in that it come preinstalled with torch and cuda. If you are attempting this tutorial on local, there may be additional steps to take to set up YOLOv5.
-
-# Training
-
-Run commands below to reproduce results on our dataset. Training times for YOLOv5s/m/l/x are 2/4/6/8 days on a single V100 (multi-GPU times faster). Use the largest `--batch-size` your GPU allows (batch sizes shown for 16 GB devices).
 ```bash
-$ python train.py --data data.yaml --cfg yolov5s.yaml --weights '' --batch-size 64
-                                         yolov5m                                40
-                                         yolov5l                                24
-                                         yolov5x                                16
+git clone https://github.com/ultralytics/yolov5 && cd yolov5
+git reset --hard 886f1c03d839575afecb059accf74296fad395b6
+pip install -r requirements.txt
+python train.py --img 416 --batch 16 --epochs 100 --data ../data.yaml --cfg ./models/custom_yolov5s.yaml --weights '' --name yolov5s_results --cache
 ```
 
-# Inference
+**4. Test, then try it on your own images**
 
-`detect.py` runs inference on a variety of sources, and saving results to `runs/detect`.
 ```bash
-$ python detect.py --source 0  # webcam
-                            file.jpg  # image 
-                            file.mp4  # video
-                            path/  # directory
-                            path/*.jpg  # glob
-                            'https://youtu.be/NUsoVlDFqZg'  # YouTube video
-                            'rtsp://example.com/media.mp4'  # RTSP, RTMP, HTTP stream
+python test.py --weights runs/train/yolov5s_results/weights/best.pt --data ../test_data.yaml --task test
+python detect.py --weights runs/train/yolov5s_results/weights/best.pt --img 416 --conf 0.4 --source path/to/images
 ```
 
-To run inference on example images in `data/images`:
-```bash
-$ python detect.py --source data/images --weights runs/train/best.pt --conf 0.25
+## Licences
 
-Namespace(agnostic_nms=False, augment=False, classes=None, conf_thres=0.25, device='', exist_ok=False, img_size=640, iou_thres=0.45, name='exp', project='runs/detect', save_conf=False, save_txt=False, source='data/images/', update=False, view_img=False, weights=['yolov5s.pt'])
-YOLOv5 v4.0-96-g83dc1b4 torch 1.7.0+cu101 CUDA:0 (Tesla V100-SXM2-16GB, 16160.5MB)
-
-Fusing layers... 
-Model Summary: 224 layers, 7266973 parameters, 0 gradients, 17.0 GFLOPS
-image 1/2 /content/yolov5/data/images/bus.jpg: 640x480 4 persons, 1 bus, Done. (0.010s)
-image 2/2 /content/yolov5/data/images/zidane.jpg: 384x640 2 persons, 1 tie, Done. (0.011s)
-Results saved to runs/detect/exp2
-Done. (0.103s)
+- This repository: MIT, see [LICENSE](LICENSE).
+- [YOLOv5](https://github.com/ultralytics/yolov5) by Ultralytics has its own licence.
+- [Open Images](https://storage.googleapis.com/openimages/web/index.html): annotations are CC BY 4.0, and images are listed as CC BY 2.0.
